@@ -144,3 +144,12 @@ table.dom td:last-child { text-align: right; white-space: nowrap; }
 .wrong-item .ex { color: var(--muted); font-size: 13px; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn-row .btn { flex: 1; }
+
+.cert-tabs { display: flex; gap: 6px; }
+.cert-tab {
+  flex: 1; padding: 10px 4px; border-radius: 10px; font-size: 15px; font-weight: 700;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer;
+}
+.cert-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cert-name { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.exam-btn:disabled { opacity: .6; }

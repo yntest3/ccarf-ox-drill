@@ -1,22 +1,15 @@
 (() => {
   'use strict';
 
-  const DOMAINS = {
-    D1: 'エージェント型アーキテクチャとオーケストレーション',
-    D2: 'ツール設計とMCP統合',
-    D3: 'Claude Codeの設定とワークフロー',
-    D4: 'プロンプトエンジニアリングと構造化出力',
-    D5: 'コンテキスト管理と信頼性',
-  };
-  const LEVELS = ['最も簡単', '簡単', '普通', 'やや難しい', '難しい'];
   const STORE_KEY = 'ccarf-ox-v1';
 
   const app = document.getElementById('app');
   const btnHome = document.getElementById('btnHome');
   const appTitle = document.getElementById('appTitle');
 
-  let exams = [];
-  let session = null; // { exam, items, idx, answers: [{item, ok}] }
+  let certs = [];            // data/certs.json
+  const examCache = {};      // code -> exams[]
+  let session = null;        // { cert, exam, items, idx, answers: [{item, ok}], full }
 
   // ---------- storage ----------
   const load = () => {
@@ -24,6 +17,14 @@
   };
   const save = (s) => { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ } };
   const store = Object.assign({ wrong: {}, best: {}, prefs: {} }, load());
+  // 旧形式（CCAR-F のみの頃。キーが回番号だけ）を移行
+  ['wrong', 'best'].forEach((k) => {
+    Object.keys(store[k]).forEach((key) => {
+      if (/^\d+$/.test(key)) { store[k]['CCAR-F:' + key] = store[k][key]; delete store[k][key]; }
+    });
+  });
+  save(store);
+  const skey = (cert, exam) => `${cert.code}:${exam.id}`;
 
   // ---------- helpers ----------
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
@@ -31,17 +32,25 @@
   const shuffle = (a) => {
     for (let i = a.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
+      const t = a[i]; a[i] = a[j]; a[j] = t;
     }
     return a;
   };
-  const itemId = (examId, q, o) => `${examId}-${q.no}-${o.key}`;
   const correctKeys = (q) => q.options.filter((o) => o.correct).map((o) => o.key).join('・');
+  const domName = (k) => (session && session.cert.domains[k]) || '';
+  const currentCert = () => certs.find((c) => c.code === store.prefs.cert) || certs[0];
+
+  function loadExams(cert) {
+    if (examCache[cert.code]) return Promise.resolve(examCache[cert.code]);
+    return fetch(`data/${encodeURIComponent(cert.code)}.json`)
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((data) => (examCache[cert.code] = data));
+  }
 
   function buildItems(exam) {
     const items = [];
     exam.questions.forEach((q) => q.options.forEach((o) => {
-      items.push({ id: itemId(exam.id, q, o), q, o });
+      items.push({ id: `${exam.id}-${q.no}-${o.key}`, q, o });
     }));
     return items;
   }
@@ -50,45 +59,70 @@
   function showHome() {
     session = null;
     btnHome.hidden = true;
-    appTitle.textContent = 'CCAR-F ○×ドリル';
+    appTitle.textContent = 'Claude認定 ○×ドリル';
     app.innerHTML = '';
     app.appendChild(document.getElementById('tplHome').content.cloneNode(true));
 
+    const cert = currentCert();
+
+    const tabs = document.getElementById('certTabs');
+    certs.forEach((c) => {
+      const b = document.createElement('button');
+      b.className = 'cert-tab' + (c.code === cert.code ? ' active' : '');
+      b.textContent = c.code;
+      b.addEventListener('click', () => {
+        if (c.code === store.prefs.cert) return;
+        store.prefs.cert = c.code; store.prefs.optDomain = ''; save(store); showHome();
+      });
+      tabs.appendChild(b);
+    });
+    document.getElementById('certName').textContent = cert.name;
+
     const domSel = document.getElementById('optDomain');
-    Object.entries(DOMAINS).forEach(([k, v]) => {
-      domSel.insertAdjacentHTML('beforeend', `<option value="${k}">${k} ${esc(v)}</option>`);
+    Object.keys(cert.domains).forEach((k) => {
+      domSel.insertAdjacentHTML('beforeend', `<option value="${k}">${k} ${esc(cert.domains[k])}</option>`);
     });
     const p = store.prefs;
     ['optScope', 'optDomain', 'optOrder', 'optCount'].forEach((id) => {
       const el = document.getElementById(id);
       if (p[id] != null) el.value = p[id];
+      if (el.selectedIndex < 0) el.selectedIndex = 0;
       el.addEventListener('change', () => { store.prefs[id] = el.value; save(store); });
     });
 
     const list = document.getElementById('examList');
-    exams.forEach((ex, i) => {
-      const total = ex.questions.reduce((n, q) => n + q.options.length, 0);
-      const wrong = (store.wrong[ex.id] || []).length;
-      const best = store.best[ex.id];
+    cert.exams.forEach((ex, i) => {
+      const key = skey(cert, ex);
+      const wrong = (store.wrong[key] || []).length;
+      const best = store.best[key];
       const btn = document.createElement('button');
       btn.className = 'exam-btn';
       btn.innerHTML = `
         <span><span class="t">${esc(ex.title)}</span>
-          <span class="tag">難易度${i + 1}・${LEVELS[i] || ''}</span><br>
-          <small>${ex.questions.length}問 → ○× ${total}問</small></span>
+          <span class="tag">難易度${i + 1}・${esc(ex.level)}</span><br>
+          <small>${ex.questions}問 → ○× ${ex.items}問</small></span>
         <span class="s">${best ? `前回 ${best.correct}/${best.total}<br>` : ''}${wrong ? `要復習 ${wrong}` : ''}</span>`;
-      btn.addEventListener('click', () => startExam(ex));
+      btn.addEventListener('click', () => {
+        btn.disabled = true;
+        loadExams(cert)
+          .then((exams) => startExam(cert, exams.find((e) => e.id === ex.id)))
+          .catch((e) => alert(`問題データを読み込めませんでした（${e.message}）`))
+          .then(() => { btn.disabled = false; });
+      });
       list.appendChild(btn);
     });
 
     document.getElementById('btnReset').addEventListener('click', () => {
-      if (!confirm('すべての成績と「間違えた問題」の記録を消去します。よろしいですか？')) return;
-      store.wrong = {}; store.best = {}; save(store); showHome();
+      if (!confirm(`${cert.code} の成績と「間違えた問題」の記録を消去します。よろしいですか？`)) return;
+      Object.keys(store.wrong).concat(Object.keys(store.best)).forEach((k) => {
+        if (k.indexOf(cert.code + ':') === 0) { delete store.wrong[k]; delete store.best[k]; }
+      });
+      save(store); showHome();
     });
     window.scrollTo(0, 0);
   }
 
-  function startExam(exam) {
+  function startExam(cert, exam) {
     const scope = document.getElementById('optScope').value;
     const domain = document.getElementById('optDomain').value;
     const order = document.getElementById('optOrder').value;
@@ -97,7 +131,7 @@
     let items = buildItems(exam);
     if (domain) items = items.filter((it) => it.q.domain === domain);
     if (scope === 'wrong') {
-      const w = new Set(store.wrong[exam.id] || []);
+      const w = new Set(store.wrong[skey(cert, exam)] || []);
       items = items.filter((it) => w.has(it.id));
     }
     if (!items.length) {
@@ -107,9 +141,9 @@
     if (order === 'shuffle') shuffle(items);
     if (count > 0) items = items.slice(0, count);
 
-    session = { exam, items, idx: 0, answers: [], full: scope === 'all' && !domain && !count };
+    session = { cert, exam, items, idx: 0, answers: [], full: scope === 'all' && !domain && !count };
     btnHome.hidden = false;
-    appTitle.textContent = `${exam.title} ○×`;
+    appTitle.textContent = `${cert.code} ${exam.title} ○×`;
     showItem();
   }
 
@@ -127,7 +161,7 @@
     return `
       ${sc ? `<details class="card scenario"><summary>シナリオ：${esc(sc.title)}</summary><p>${esc(sc.body)}</p></details>` : ''}
       <section class="card">
-        <span class="tag">${esc(q.no)}</span><span class="tag">${esc(q.domain)} ${esc(DOMAINS[q.domain] || '')}</span>
+        <span class="tag">${esc(q.no)}</span><span class="tag">${esc(q.domain)} ${esc(domName(q.domain))}</span>
         <p class="qtext">${esc(q.text)}</p>
       </section>
       <section class="card">
@@ -153,9 +187,10 @@
     const ok = saidCorrect === it.o.correct;
     session.answers.push({ item: it, ok });
 
-    const w = new Set(store.wrong[session.exam.id] || []);
+    const key = skey(session.cert, session.exam);
+    const w = new Set(store.wrong[key] || []);
     if (ok) w.delete(it.id); else w.add(it.id);
-    store.wrong[session.exam.id] = [...w];
+    store.wrong[key] = Array.from(w);
     save(store);
 
     const { q, o } = it;
@@ -172,13 +207,12 @@
         <p>選択肢 ${esc(o.key)} は <b>${o.correct ? '○（正解の選択肢）' : '×（不正解の選択肢）'}</b> です。</p>
         <p>${esc(o.explain)}</p>
       </div>
-      <details class="card"><summary><b>この問題のすべての選択肢</b>（正解：${esc(correctKeys(q))}）</summary>
+      <details class="card"><summary><b>この問題のすべての選択肢</b>（正解：${esc(correctKeys(q))}${q.select > 1 ? `、${q.select}つ選択` : ''}）</summary>
         <ul class="opt-list" style="margin-top:10px">${opts}</ul>
       </details>
       <div class="answer-bar"><div class="inner">
         <button class="btn block" id="btnNext">${last ? '結果を見る' : '次へ'}</button>
       </div></div>`;
-    // 回答直後に結果が見えるようスクロール
     app.querySelector('.result').scrollIntoView({ behavior: 'smooth', block: 'center' });
     document.getElementById('btnNext').addEventListener('click', () => {
       session.idx++;
@@ -187,21 +221,22 @@
   }
 
   function showScore() {
-    const { exam, answers } = session;
+    const { cert, exam, answers } = session;
     const ok = answers.filter((a) => a.ok).length;
     const total = answers.length;
     if (session.full) {
-      store.best[exam.id] = { correct: ok, total, date: new Date().toISOString() };
+      store.best[skey(cert, exam)] = { correct: ok, total, date: new Date().toISOString() };
       save(store);
     }
     const byDom = {};
     answers.forEach((a) => {
-      const d = byDom[a.item.q.domain] || (byDom[a.item.q.domain] = { ok: 0, n: 0 });
+      const k = a.item.q.domain;
+      const d = byDom[k] || (byDom[k] = { ok: 0, n: 0 });
       d.n++; if (a.ok) d.ok++;
     });
     const domRows = Object.keys(byDom).sort().map((k) => {
       const d = byDom[k];
-      return `<tr><td>${k} ${esc(DOMAINS[k] || '')}</td><td>${d.ok}/${d.n}（${Math.round((d.ok / d.n) * 100)}%）</td></tr>`;
+      return `<tr><td>${k} ${esc(domName(k))}</td><td>${d.ok}/${d.n}（${Math.round((d.ok / d.n) * 100)}%）</td></tr>`;
     }).join('');
     const wrongs = answers.filter((a) => !a.ok).map(({ item: { q, o } }) => `
       <div class="wrong-item">
@@ -211,7 +246,7 @@
 
     app.innerHTML = `
       <section class="card score">
-        <div>${esc(exam.title)} 結果</div>
+        <div>${esc(cert.code)} ${esc(exam.title)} 結果</div>
         <div class="big">${Math.round((ok / total) * 100)}%</div>
         <div>${ok} / ${total} 問正解</div>
       </section>
@@ -225,7 +260,7 @@
     const retry = document.getElementById('btnRetry');
     if (retry) retry.addEventListener('click', () => {
       const items = answers.filter((a) => !a.ok).map((a) => a.item);
-      session = { exam, items, idx: 0, answers: [], full: false };
+      session = { cert, exam, items, idx: 0, answers: [], full: false };
       showItem();
     });
     window.scrollTo(0, 0);
@@ -237,9 +272,9 @@
     showHome();
   });
 
-  fetch('data/exams.json')
+  fetch('data/certs.json')
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((data) => { exams = data; showHome(); })
+    .then((data) => { certs = data; showHome(); })
     .catch((e) => {
       app.innerHTML = `<p class="loading">問題データを読み込めませんでした（${esc(e.message)}）。<br>
         ローカルで開く場合は HTTP サーバー経由で開いてください。</p>`;

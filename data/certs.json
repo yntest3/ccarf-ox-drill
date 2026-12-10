@@ -1,0 +1,151 @@
+[
+ {
+  "code": "CCAR-F",
+  "name": "Claude Certified Architect – Foundations",
+  "domains": {
+   "D1": "エージェント型アーキテクチャとオーケストレーション",
+   "D2": "ツール設計とMCP統合",
+   "D3": "Claude Codeの設定とワークフロー",
+   "D4": "プロンプトエンジニアリングと構造化出力",
+   "D5": "コンテキスト管理と信頼性"
+  },
+  "exams": [
+   {
+    "id": 1,
+    "title": "第1回",
+    "level": "最も簡単",
+    "questions": 60,
+    "items": 240
+   },
+   {
+    "id": 2,
+    "title": "第2回",
+    "level": "簡単",
+    "questions": 60,
+    "items": 240
+   },
+   {
+    "id": 3,
+    "title": "第3回",
+    "level": "普通",
+    "questions": 60,
+    "items": 241
+   },
+   {
+    "id": 4,
+    "title": "第4回",
+    "level": "やや難しい",
+    "questions": 60,
+    "items": 241
+   },
+   {
+    "id": 5,
+    "title": "第5回",
+    "level": "難しい",
+    "questions": 60,
+    "items": 240
+   }
+  ]
+ },
+ {
+  "code": "CCAR-P",
+  "name": "Claude Certified Architect – Professional",
+  "domains": {
+   "D1": "ソリューション設計とアーキテクチャ",
+   "D2": "Claudeモデル、プロンプト作成、コンテキストエンジニアリング",
+   "D3": "統合",
+   "D4": "評価、テスト、最適化",
+   "D5": "ガバナンス、安全性、リスク管理",
+   "D6": "ステークホルダーとのコミュニケーションとライフサイクル管理",
+   "D7": "開発者の生産性と運用支援"
+  },
+  "exams": [
+   {
+    "id": 1,
+    "title": "第1回",
+    "level": "最も簡単",
+    "questions": 70,
+    "items": 280
+   },
+   {
+    "id": 2,
+    "title": "第2回",
+    "level": "簡単",
+    "questions": 70,
+    "items": 282
+   },
+   {
+    "id": 3,
+    "title": "第3回",
+    "level": "普通",
+    "questions": 70,
+    "items": 282
+   },
+   {
+    "id": 4,
+    "title": "第4回",
+    "level": "やや難しい",
+    "questions": 70,
+    "items": 282
+   },
+   {
+    "id": 5,
+    "title": "第5回",
+    "level": "難しい",
+    "questions": 70,
+    "items": 280
+   }
+  ]
+ },
+ {
+  "code": "CCDV-P",
+  "name": "Claude Certified Developer – Professional",
+  "domains": {
+   "D1": "高度なエージェントアーキテクチャとオーケストレーション",
+   "D2": "本番環境の統合、信頼性、知識グラウンディング",
+   "D3": "オブザーバビリティと本番環境のモニタリング",
+   "D4": "高度なデバッグとインシデント対応",
+   "D5": "評価エンジニアリングと品質保証",
+   "D6": "大規模環境でのコストとレイテンシの最適化",
+   "D7": "ランタイムガードレールと本番環境のセキュリティ",
+   "D8": "ソフトウェア提供のためのエージェントフリート運用"
+  },
+  "exams": [
+   {
+    "id": 1,
+    "title": "第1回",
+    "level": "最も簡単",
+    "questions": 70,
+    "items": 280
+   },
+   {
+    "id": 2,
+    "title": "第2回",
+    "level": "簡単",
+    "questions": 70,
+    "items": 280
+   },
+   {
+    "id": 3,
+    "title": "第3回",
+    "level": "普通",
+    "questions": 70,
+    "items": 280
+   },
+   {
+    "id": 4,
+    "title": "第4回",
+    "level": "やや難しい",
+    "questions": 70,
+    "items": 282
+   },
+   {
+    "id": 5,
+    "title": "第5回",
+    "level": "難しい",
+    "questions": 70,
+    "items": 284
+   }
+  ]
+ }
+]
