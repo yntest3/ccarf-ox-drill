@@ -29,8 +29,8 @@
   // ---------- helpers ----------
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  // 正解回数に応じた出題の重み：0〜1回は1、2回で1/2、以降は正解するたびに半分
-  const weightOf = (count) => (count >= 2 ? Math.pow(0.5, count - 1) : 1);
+  // 正解回数に応じた出題の重み：0回は1、1回で0.75、2回で1/2、以降は正解するたびに半分
+  const weightOf = (count) => (count >= 2 ? Math.pow(0.5, count - 1) : count === 1 ? 0.75 : 1);
   // 重み付きシャッフル（Efraimidis–Spirakis）：重みが小さいほど後ろに来やすい
   const weightedShuffle = (items, counts) => items
     .map((it) => ({ it, k: Math.pow(Math.random(), 1 / weightOf(counts[it.id] || 0)) }))
@@ -214,7 +214,7 @@
       <div class="result ${ok ? 'ok' : 'ng'}">
         <div class="head">${ok ? '正解！' : '不正解'}</div>
         <p>選択肢 ${esc(o.key)} は <b>${o.correct ? '○（正解の選択肢）' : '×（不正解の選択肢）'}</b> です。</p>
-        ${ok ? `<p class="streak">この問題の正解回数：${st[it.id]}回${st[it.id] >= 2 ? '（シャッフル時の出題率を下げます）' : ''}</p>` : ''}
+        ${ok ? `<p class="streak">この問題の正解回数：${st[it.id]}回${st[it.id] === 1 ? '（シャッフル時の出題率を少し下げます）' : '（シャッフル時の出題率を下げます）'}</p>` : ''}
         <p>${esc(o.explain)}</p>
       </div>
       <details class="card"><summary><b>この問題のすべての選択肢</b>（正解：${esc(correctKeys(q))}${q.select > 1 ? `、${q.select}つ選択` : ''}）</summary>
