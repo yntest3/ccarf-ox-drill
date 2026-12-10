@@ -153,3 +153,4 @@ table.dom td:last-child { text-align: right; white-space: nowrap; }
 .cert-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .cert-name { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .exam-btn:disabled { opacity: .6; }
+.result .streak { font-size: 13px; color: var(--muted); }

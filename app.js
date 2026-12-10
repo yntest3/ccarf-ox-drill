@@ -16,7 +16,7 @@
     try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
   };
   const save = (s) => { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ } };
-  const store = Object.assign({ wrong: {}, best: {}, prefs: {} }, load());
+  const store = Object.assign({ wrong: {}, best: {}, streak: {}, prefs: {} }, load());
   // 旧形式（CCAR-F のみの頃。キーが回番号だけ）を移行
   ['wrong', 'best'].forEach((k) => {
     Object.keys(store[k]).forEach((key) => {
@@ -29,6 +29,13 @@
   // ---------- helpers ----------
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // 正解回数に応じた出題の重み：0〜1回は1、2回で1/2、以降は正解するたびに半分
+  const weightOf = (count) => (count >= 2 ? Math.pow(0.5, count - 1) : 1);
+  // 重み付きシャッフル（Efraimidis–Spirakis）：重みが小さいほど後ろに来やすい
+  const weightedShuffle = (items, counts) => items
+    .map((it) => ({ it, k: Math.pow(Math.random(), 1 / weightOf(counts[it.id] || 0)) }))
+    .sort((a, b) => b.k - a.k)
+    .map((x) => x.it);
   const shuffle = (a) => {
     for (let i = a.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -114,8 +121,8 @@
 
     document.getElementById('btnReset').addEventListener('click', () => {
       if (!confirm(`${cert.code} の成績と「間違えた問題」の記録を消去します。よろしいですか？`)) return;
-      Object.keys(store.wrong).concat(Object.keys(store.best)).forEach((k) => {
-        if (k.indexOf(cert.code + ':') === 0) { delete store.wrong[k]; delete store.best[k]; }
+      Object.keys(store.wrong).concat(Object.keys(store.best), Object.keys(store.streak)).forEach((k) => {
+        if (k.indexOf(cert.code + ':') === 0) { delete store.wrong[k]; delete store.best[k]; delete store.streak[k]; }
       });
       save(store); showHome();
     });
@@ -138,7 +145,7 @@
       alert(scope === 'wrong' ? 'この条件で間違えた問題はありません。' : '該当する問題がありません。');
       return;
     }
-    if (order === 'shuffle') shuffle(items);
+    if (order === 'shuffle') items = weightedShuffle(items, store.streak[skey(cert, exam)] || {});
     if (count > 0) items = items.slice(0, count);
 
     session = { cert, exam, items, idx: 0, answers: [], full: scope === 'all' && !domain && !count };
@@ -191,6 +198,8 @@
     const w = new Set(store.wrong[key] || []);
     if (ok) w.delete(it.id); else w.add(it.id);
     store.wrong[key] = Array.from(w);
+    const st = store.streak[key] || (store.streak[key] = {});
+    if (ok) st[it.id] = (st[it.id] || 0) + 1; else delete st[it.id];
     save(store);
 
     const { q, o } = it;
@@ -205,6 +214,7 @@
       <div class="result ${ok ? 'ok' : 'ng'}">
         <div class="head">${ok ? '正解！' : '不正解'}</div>
         <p>選択肢 ${esc(o.key)} は <b>${o.correct ? '○（正解の選択肢）' : '×（不正解の選択肢）'}</b> です。</p>
+        ${ok ? `<p class="streak">この問題の正解回数：${st[it.id]}回${st[it.id] >= 2 ? '（シャッフル時の出題率を下げます）' : ''}</p>` : ''}
         <p>${esc(o.explain)}</p>
       </div>
       <details class="card"><summary><b>この問題のすべての選択肢</b>（正解：${esc(correctKeys(q))}${q.select > 1 ? `、${q.select}つ選択` : ''}）</summary>
