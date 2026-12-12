@@ -19,7 +19,7 @@
     try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
   };
   const save = (s) => { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ } };
-  const store = Object.assign({ wrong: {}, best: {}, streak: {}, prefs: {} }, load());
+  const store = Object.assign({ wrong: {}, best: {}, streak: {}, review: {}, prefs: {} }, load());
   // 旧形式（CCAR-F のみの頃。キーが回番号だけ）を移行
   ['wrong', 'best'].forEach((k) => {
     Object.keys(store[k]).forEach((key) => {
@@ -28,6 +28,13 @@
   });
   save(store);
   const skey = (cert, exam) => `${cert.code}:${exam.id}`;
+  // 見直し：チェックした問題は、正解しても出題率を下げない（運で正解した場合に備える）
+  const flagged = (key, id) => (store.review[key] || []).indexOf(id) >= 0;
+  const setFlag = (key, id, on) => {
+    const f = new Set(store.review[key] || []);
+    if (on) f.add(id); else f.delete(id);
+    if (f.size) store.review[key] = Array.from(f); else delete store.review[key];
+  };
 
   // ---------- helpers ----------
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
@@ -36,8 +43,9 @@
   const weightOf = (count) => (count >= 2 ? Math.pow(0.5, count - 1) : count === 1 ? 0.75 : 1);
   // 重み付きシャッフル（Efraimidis–Spirakis）：重みが小さいほど後ろに来やすい
   // ドリルは重要度の重み（高3・中2・低1）も掛ける
-  const weightedShuffle = (items, counts) => items
-    .map((it) => ({ it, k: Math.pow(Math.random(), 1 / (((it.d && it.d.w) || 1) * weightOf(counts[it.id] || 0))) }))
+  // 見直しにチェックした問題は、正解回数を数えず通常の出題率にする
+  const weightedShuffle = (items, counts, flags) => items
+    .map((it) => ({ it, k: Math.pow(Math.random(), 1 / (((it.d && it.d.w) || 1) * weightOf(flags.has(it.id) ? 0 : counts[it.id] || 0))) }))
     .sort((a, b) => b.k - a.k)
     .map((x) => x.it);
   const shuffle = (a) => {
@@ -118,11 +126,12 @@
       const key = skey(cert, ex);
       const wrong = (store.wrong[key] || []).length;
       const best = store.best[key];
+      const rev = (store.review[key] || []).length;
       const btn = document.createElement('button');
       btn.className = 'exam-btn';
       btn.innerHTML = `
         <span>${label}</span>
-        <span class="s">${best ? `前回 ${best.correct}/${best.total}<br>` : ''}${wrong ? `要復習 ${wrong}` : ''}</span>`;
+        <span class="s">${best ? `前回 ${best.correct}/${best.total}<br>` : ''}${wrong ? `要復習 ${wrong}` : ''}${rev ? `${wrong ? '<br>' : ''}見直し ${rev}` : ''}</span>`;
       btn.addEventListener('click', () => {
         btn.disabled = true;
         loader()
@@ -145,10 +154,10 @@
       () => loadDrills(cert).then((data) => Object.assign({}, dr, { list: data[dr.id] || [] }))));
 
     document.getElementById('btnReset').addEventListener('click', () => {
-      if (!confirm(`${cert.code} の成績と「間違えた問題」の記録を消去します。よろしいですか？`)) return;
-      Object.keys(store.wrong).concat(Object.keys(store.best), Object.keys(store.streak)).forEach((k) => {
-        if (k.indexOf(cert.code + ':') === 0) { delete store.wrong[k]; delete store.best[k]; delete store.streak[k]; }
-      });
+      if (!confirm(`${cert.code} の成績と「間違えた問題」「見直し」の記録を消去します。よろしいですか？`)) return;
+      ['wrong', 'best', 'streak', 'review'].forEach((t) => Object.keys(store[t]).forEach((k) => {
+        if (k.indexOf(cert.code + ':') === 0) delete store[t][k];
+      }));
       save(store); showHome();
     });
     window.scrollTo(0, 0);
@@ -164,15 +173,18 @@
     const allCount = items.length;
     // 分野の絞り込みは模擬試験と教科書のみ（用語集・要点は資格の分野と対応しないため対象外）
     if (domain) items = items.filter((it) => (it.d ? it.d.dom == null || it.d.dom === domain : it.q.domain === domain));
-    if (scope === 'wrong') {
-      const w = new Set(store.wrong[skey(cert, exam)] || []);
+    if (scope === 'wrong' || scope === 'review') {
+      const w = new Set((scope === 'wrong' ? store.wrong : store.review)[skey(cert, exam)] || []);
       items = items.filter((it) => w.has(it.id));
     }
     if (!items.length) {
-      alert(scope === 'wrong' ? 'この条件で間違えた問題はありません。' : '該当する問題がありません。');
+      alert(scope === 'wrong' ? 'この条件で間違えた問題はありません。'
+        : scope === 'review' ? 'この条件で見直しにチェックした問題はありません。' : '該当する問題がありません。');
       return;
     }
-    if (order === 'shuffle') items = weightedShuffle(items, store.streak[skey(cert, exam)] || {});
+    if (order === 'shuffle') {
+      items = weightedShuffle(items, store.streak[skey(cert, exam)] || {}, new Set(store.review[skey(cert, exam)] || []));
+    }
     if (count > 0) items = items.slice(0, count);
 
     session = { cert, exam, items, idx: 0, answers: [], full: items.length === allCount };
@@ -217,15 +229,32 @@
       </section>`;
   }
 
+  function reviewHtml(it) {
+    const on = flagged(skey(session.cert, session.exam), it.id);
+    return `
+      <label class="review"><input type="checkbox" id="chkReview"${on ? ' checked' : ''}>
+        <span><b>見直し</b><small>不安な問題にチェック。チェック中は、正解しても出題率を下げません</small></span></label>`;
+  }
+
+  function bindReview(it, onChange) {
+    const chk = document.getElementById('chkReview');
+    chk.addEventListener('change', () => {
+      setFlag(skey(session.cert, session.exam), it.id, chk.checked);
+      if (onChange) onChange(chk.checked);
+      save(store);
+    });
+  }
+
   function showItem() {
     const it = session.items[session.idx];
-    app.innerHTML = `${headerHtml()}${questionHtml(it)}
+    app.innerHTML = `${headerHtml()}${questionHtml(it)}${reviewHtml(it)}
       <div class="answer-bar"><div class="inner">
         <button class="ox o" data-v="1" aria-label="正解（○）">○</button>
         <button class="ox x" data-v="0" aria-label="不正解（×）">×</button>
       </div></div>`;
     app.querySelectorAll('.ox').forEach((b) =>
       b.addEventListener('click', () => answer(b.dataset.v === '1')));
+    bindReview(it);
     window.scrollTo(0, 0);
   }
 
@@ -239,10 +268,23 @@
     if (ok) w.delete(it.id); else w.add(it.id);
     store.wrong[key] = Array.from(w);
     const st = store.streak[key] || (store.streak[key] = {});
-    if (ok) st[it.id] = (st[it.id] || 0) + 1; else delete st[it.id];
+    // 見直しにチェック中なら、正解しても正解回数を増やさない
+    let counted = false;
+    const count = (on) => {
+      if (on === counted) return;
+      counted = on;
+      st[it.id] = (st[it.id] || 0) + (on ? 1 : -1);
+      if (!st[it.id]) delete st[it.id];
+    };
+    if (ok) count(!flagged(key, it.id)); else delete st[it.id];
     save(store);
 
-    const streakHtml = ok ? `<p class="streak">この問題の正解回数：${st[it.id]}回${st[it.id] === 1 ? '（シャッフル時の出題率を少し下げます）' : '（シャッフル時の出題率を下げます）'}</p>` : '';
+    const streakMsg = () => {
+      if (!ok) return '';
+      if (!counted) return '見直しにチェック中のため、出題率は下げません';
+      return `この問題の正解回数：${st[it.id]}回${st[it.id] === 1 ? '（シャッフル時の出題率を少し下げます）' : '（シャッフル時の出題率を下げます）'}`;
+    };
+    const streakHtml = ok ? `<p class="streak" id="streakMsg">${streakMsg()}</p>` : '';
     let body;
     if (it.d) {
       const d = it.d;
@@ -275,10 +317,16 @@
     }
     const last = session.idx + 1 >= session.items.length;
 
-    app.innerHTML = `${headerHtml()}${questionHtml(it)}${body}
+    app.innerHTML = `${headerHtml()}${questionHtml(it)}${reviewHtml(it)}${body}
       <div class="answer-bar"><div class="inner">
         <button class="btn block" id="btnNext">${last ? '結果を見る' : '次へ'}</button>
       </div></div>`;
+    // 回答後にチェックを付け外ししたときも、正解回数に反映する
+    bindReview(it, (on) => {
+      if (!ok) return;
+      count(!on);
+      document.getElementById('streakMsg').textContent = streakMsg();
+    });
     app.querySelector('.result').scrollIntoView({ behavior: 'smooth', block: 'center' });
     document.getElementById('btnNext').addEventListener('click', () => {
       session.idx++;

@@ -158,3 +158,10 @@ table.dom td:last-child { text-align: right; white-space: nowrap; }
 .points dt { font-weight: 700; margin-top: 6px; }
 .points dd { margin: 0; color: var(--muted); }
 .exam-btn small { color: var(--muted); }
+.review {
+  display: flex; align-items: flex-start; gap: 10px; cursor: pointer;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; padding: 10px 16px; margin-bottom: 12px;
+}
+.review input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+.review small { display: block; font-size: 12px; color: var(--muted); }
