@@ -63,7 +63,7 @@
     "id": "textbook",
     "title": "教科書",
     "desc": "CCAR-F 学習テキストの内容",
-    "items": 110
+    "items": 93
    }
   ]
  },
@@ -133,7 +133,7 @@
     "id": "textbook",
     "title": "教科書",
     "desc": "CCAR-P 学習テキストの内容",
-    "items": 107
+    "items": 90
    }
   ]
  },
@@ -204,7 +204,7 @@
     "id": "textbook",
     "title": "教科書",
     "desc": "CCDV-P 学習テキストの内容",
-    "items": 108
+    "items": 99
    }
   ]
  }
