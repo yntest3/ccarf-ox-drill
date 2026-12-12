@@ -45,6 +45,26 @@
     "questions": 60,
     "items": 240
    }
+  ],
+  "drills": [
+   {
+    "id": "glossary",
+    "title": "用語集",
+    "desc": "CCAR-F で ◎頻出・○出題範囲 の用語。用語と説明の組み合わせを判定（重要度が高いほど出やすい）",
+    "items": 252
+   },
+   {
+    "id": "keypoints",
+    "title": "要点",
+    "desc": "CCAR-F のモジュール別・解答の要点（重要度が高いほど出やすい）",
+    "items": 57
+   },
+   {
+    "id": "textbook",
+    "title": "教科書",
+    "desc": "CCAR-F 学習テキストの内容",
+    "items": 110
+   }
   ]
  },
  {
@@ -94,6 +114,26 @@
     "level": "難しい",
     "questions": 70,
     "items": 280
+   }
+  ],
+  "drills": [
+   {
+    "id": "glossary",
+    "title": "用語集",
+    "desc": "CCAR-P で ◎頻出・○出題範囲 の用語。用語と説明の組み合わせを判定（重要度が高いほど出やすい）",
+    "items": 402
+   },
+   {
+    "id": "keypoints",
+    "title": "要点",
+    "desc": "CCAR-P のモジュール別・解答の要点（重要度が高いほど出やすい）",
+    "items": 81
+   },
+   {
+    "id": "textbook",
+    "title": "教科書",
+    "desc": "CCAR-P 学習テキストの内容",
+    "items": 107
    }
   ]
  },
@@ -145,6 +185,26 @@
     "level": "難しい",
     "questions": 70,
     "items": 284
+   }
+  ],
+  "drills": [
+   {
+    "id": "glossary",
+    "title": "用語集",
+    "desc": "CCDV-P で ◎頻出・○出題範囲 の用語。用語と説明の組み合わせを判定（重要度が高いほど出やすい）",
+    "items": 470
+   },
+   {
+    "id": "keypoints",
+    "title": "要点",
+    "desc": "CCDV-P のモジュール別・解答の要点（重要度が高いほど出やすい）",
+    "items": 93
+   },
+   {
+    "id": "textbook",
+    "title": "教科書",
+    "desc": "CCDV-P 学習テキストの内容",
+    "items": 108
    }
   ]
  }

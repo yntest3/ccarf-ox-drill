@@ -9,6 +9,9 @@
 
   let certs = [];            // data/certs.json
   const examCache = {};      // code -> exams[]
+  const drillCache = {};     // code -> { glossary: [], keypoints: [], textbook: [] }
+  // exam は模擬試験の回、または用語集・要点・教科書のドリル（id が文字列）
+  // item は模擬試験なら { id, q, o }、ドリルなら { id, d }
   let session = null;        // { cert, exam, items, idx, answers: [{item, ok}], full }
 
   // ---------- storage ----------
@@ -32,8 +35,9 @@
   // 正解回数に応じた出題の重み：0回は1、1回で0.75、2回で1/2、以降は正解するたびに半分
   const weightOf = (count) => (count >= 2 ? Math.pow(0.5, count - 1) : count === 1 ? 0.75 : 1);
   // 重み付きシャッフル（Efraimidis–Spirakis）：重みが小さいほど後ろに来やすい
+  // ドリルは重要度の重み（高3・中2・低1）も掛ける
   const weightedShuffle = (items, counts) => items
-    .map((it) => ({ it, k: Math.pow(Math.random(), 1 / weightOf(counts[it.id] || 0)) }))
+    .map((it) => ({ it, k: Math.pow(Math.random(), 1 / (((it.d && it.d.w) || 1) * weightOf(counts[it.id] || 0))) }))
     .sort((a, b) => b.k - a.k)
     .map((x) => x.it);
   const shuffle = (a) => {
@@ -54,7 +58,20 @@
       .then((data) => (examCache[cert.code] = data));
   }
 
+  function loadDrills(cert) {
+    if (drillCache[cert.code]) return Promise.resolve(drillCache[cert.code]);
+    return fetch(`data/drill-${encodeURIComponent(cert.code)}.json`)
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((data) => (drillCache[cert.code] = data));
+  }
+
+  const isDrill = (exam) => typeof exam.id === 'string';
+  const answerOf = (it) => (it.d ? it.d.ans : it.o.correct);
+  const catOf = (it) => (it.d ? it.d.cat : it.q.domain);
+  const catLabel = (k) => (domName(k) ? `${k} ${domName(k)}` : k);
+
   function buildItems(exam) {
+    if (isDrill(exam)) return exam.list.map((d) => ({ id: d.id, d }));
     const items = [];
     exam.questions.forEach((q) => q.options.forEach((o) => {
       items.push({ id: `${exam.id}-${q.no}-${o.key}`, q, o });
@@ -97,27 +114,35 @@
       el.addEventListener('change', () => { store.prefs[id] = el.value; save(store); });
     });
 
-    const list = document.getElementById('examList');
-    cert.exams.forEach((ex, i) => {
+    const addButton = (list, ex, label, loader) => {
       const key = skey(cert, ex);
       const wrong = (store.wrong[key] || []).length;
       const best = store.best[key];
       const btn = document.createElement('button');
       btn.className = 'exam-btn';
       btn.innerHTML = `
-        <span><span class="t">${esc(ex.title)}</span>
-          <span class="tag">難易度${i + 1}・${esc(ex.level)}</span><br>
-          <small>${ex.questions}問 → ○× ${ex.items}問</small></span>
+        <span>${label}</span>
         <span class="s">${best ? `前回 ${best.correct}/${best.total}<br>` : ''}${wrong ? `要復習 ${wrong}` : ''}</span>`;
       btn.addEventListener('click', () => {
         btn.disabled = true;
-        loadExams(cert)
-          .then((exams) => startExam(cert, exams.find((e) => e.id === ex.id)))
+        loader()
+          .then((exam) => startExam(cert, exam))
           .catch((e) => alert(`問題データを読み込めませんでした（${e.message}）`))
           .then(() => { btn.disabled = false; });
       });
       list.appendChild(btn);
-    });
+    };
+
+    const list = document.getElementById('examList');
+    cert.exams.forEach((ex, i) => addButton(list, ex, `<span class="t">${esc(ex.title)}</span>
+          <span class="tag">難易度${i + 1}・${esc(ex.level)}</span><br>
+          <small>${ex.questions}問 → ○× ${ex.items}問</small>`,
+      () => loadExams(cert).then((exams) => exams.find((e) => e.id === ex.id))));
+
+    const dlist = document.getElementById('drillList');
+    (cert.drills || []).forEach((dr) => addButton(dlist, dr, `<span class="t">${esc(dr.title)} ○×</span>
+          <span class="tag">${dr.items}問</span><br><small>${esc(dr.desc)}</small>`,
+      () => loadDrills(cert).then((data) => Object.assign({}, dr, { list: data[dr.id] || [] }))));
 
     document.getElementById('btnReset').addEventListener('click', () => {
       if (!confirm(`${cert.code} の成績と「間違えた問題」の記録を消去します。よろしいですか？`)) return;
@@ -136,7 +161,9 @@
     const count = Number(document.getElementById('optCount').value);
 
     let items = buildItems(exam);
-    if (domain) items = items.filter((it) => it.q.domain === domain);
+    const allCount = items.length;
+    // 分野の絞り込みは模擬試験と教科書のみ（用語集・要点は資格の分野と対応しないため対象外）
+    if (domain) items = items.filter((it) => (it.d ? it.d.dom == null || it.d.dom === domain : it.q.domain === domain));
     if (scope === 'wrong') {
       const w = new Set(store.wrong[skey(cert, exam)] || []);
       items = items.filter((it) => w.has(it.id));
@@ -148,7 +175,7 @@
     if (order === 'shuffle') items = weightedShuffle(items, store.streak[skey(cert, exam)] || {});
     if (count > 0) items = items.slice(0, count);
 
-    session = { cert, exam, items, idx: 0, answers: [], full: scope === 'all' && !domain && !count };
+    session = { cert, exam, items, idx: 0, answers: [], full: items.length === allCount };
     btnHome.hidden = false;
     appTitle.textContent = `${cert.code} ${exam.title} ○×`;
     showItem();
@@ -162,7 +189,20 @@
       <div class="progress"><div style="width:${(idx / items.length) * 100}%"></div></div>`;
   }
 
+  function drillQuestionHtml(d) {
+    return `
+      <section class="card">
+        <span class="tag">${esc(d.cat)}</span>${(d.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}
+        <p class="qtext"><b>${esc(d.head)}</b></p>
+      </section>
+      <section class="card">
+        <div class="option">${esc(d.text)}</div>
+        <p class="ask">${esc(d.ask)}</p>
+      </section>`;
+  }
+
   function questionHtml(it) {
+    if (it.d) return drillQuestionHtml(it.d);
     const { q, o } = it;
     const sc = q.scenario;
     return `
@@ -191,7 +231,7 @@
 
   function answer(saidCorrect) {
     const it = session.items[session.idx];
-    const ok = saidCorrect === it.o.correct;
+    const ok = saidCorrect === answerOf(it);
     session.answers.push({ item: it, ok });
 
     const key = skey(session.cert, session.exam);
@@ -202,24 +242,40 @@
     if (ok) st[it.id] = (st[it.id] || 0) + 1; else delete st[it.id];
     save(store);
 
-    const { q, o } = it;
-    const opts = q.options.map((x) => `
+    const streakHtml = ok ? `<p class="streak">この問題の正解回数：${st[it.id]}回${st[it.id] === 1 ? '（シャッフル時の出題率を少し下げます）' : '（シャッフル時の出題率を下げます）'}</p>` : '';
+    let body;
+    if (it.d) {
+      const d = it.d;
+      const pts = (d.points || []).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+      body = `
+      <div class="result ${ok ? 'ok' : 'ng'}">
+        <div class="head">${ok ? '正解！' : '不正解'}</div>
+        <p>この記述は <b>${d.ans ? '○（正しい）' : '×（誤り）'}</b> です。</p>
+        ${streakHtml}
+        <p><b>解説：</b>${esc(d.ex)}</p>
+      </div>
+      ${pts ? `<details class="card"${ok ? '' : ' open'}><summary><b>元の資料の内容</b></summary><dl class="points">${pts}</dl></details>` : ''}`;
+    } else {
+      const { q, o } = it;
+      const opts = q.options.map((x) => `
       <li class="${x.correct ? 'correct' : ''} ${x.key === o.key ? 'current' : ''}">
         <b>${x.correct ? '○' : '×'} ${esc(x.key)}</b> ${esc(x.text)}
         <span class="ex">${esc(x.explain)}</span>
       </li>`).join('');
-    const last = session.idx + 1 >= session.items.length;
-
-    app.innerHTML = `${headerHtml()}${questionHtml(it)}
+      body = `
       <div class="result ${ok ? 'ok' : 'ng'}">
         <div class="head">${ok ? '正解！' : '不正解'}</div>
         <p>選択肢 ${esc(o.key)} は <b>${o.correct ? '○（正解の選択肢）' : '×（不正解の選択肢）'}</b> です。</p>
-        ${ok ? `<p class="streak">この問題の正解回数：${st[it.id]}回${st[it.id] === 1 ? '（シャッフル時の出題率を少し下げます）' : '（シャッフル時の出題率を下げます）'}</p>` : ''}
+        ${streakHtml}
         <p>${esc(o.explain)}</p>
       </div>
       <details class="card"><summary><b>この問題のすべての選択肢</b>（正解：${esc(correctKeys(q))}${q.select > 1 ? `、${q.select}つ選択` : ''}）</summary>
         <ul class="opt-list" style="margin-top:10px">${opts}</ul>
-      </details>
+      </details>`;
+    }
+    const last = session.idx + 1 >= session.items.length;
+
+    app.innerHTML = `${headerHtml()}${questionHtml(it)}${body}
       <div class="answer-bar"><div class="inner">
         <button class="btn block" id="btnNext">${last ? '結果を見る' : '次へ'}</button>
       </div></div>`;
@@ -240,19 +296,23 @@
     }
     const byDom = {};
     answers.forEach((a) => {
-      const k = a.item.q.domain;
+      const k = catOf(a.item);
       const d = byDom[k] || (byDom[k] = { ok: 0, n: 0 });
       d.n++; if (a.ok) d.ok++;
     });
     const domRows = Object.keys(byDom).sort().map((k) => {
       const d = byDom[k];
-      return `<tr><td>${k} ${esc(domName(k))}</td><td>${d.ok}/${d.n}（${Math.round((d.ok / d.n) * 100)}%）</td></tr>`;
+      return `<tr><td>${esc(catLabel(k))}</td><td>${d.ok}/${d.n}（${Math.round((d.ok / d.n) * 100)}%）</td></tr>`;
     }).join('');
-    const wrongs = answers.filter((a) => !a.ok).map(({ item: { q, o } }) => `
+    const wrongs = answers.filter((a) => !a.ok).map(({ item }) => (item.d ? `
       <div class="wrong-item">
-        <b>${esc(q.no)}-${esc(o.key)}</b>（${o.correct ? '○' : '×'}）${esc(o.text)}
-        <div class="ex">${esc(o.explain)}</div>
-      </div>`).join('');
+        <b>${esc(item.d.head)}</b>（${item.d.ans ? '○' : '×'}）${esc(item.d.text)}
+        <div class="ex">${esc(item.d.ex)}</div>
+      </div>` : `
+      <div class="wrong-item">
+        <b>${esc(item.q.no)}-${esc(item.o.key)}</b>（${item.o.correct ? '○' : '×'}）${esc(item.o.text)}
+        <div class="ex">${esc(item.o.explain)}</div>
+      </div>`)).join('');
 
     app.innerHTML = `
       <section class="card score">

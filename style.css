@@ -154,3 +154,7 @@ table.dom td:last-child { text-align: right; white-space: nowrap; }
 .cert-name { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .exam-btn:disabled { opacity: .6; }
 .result .streak { font-size: 13px; color: var(--muted); }
+.points { margin: 8px 0 0; font-size: 14px; }
+.points dt { font-weight: 700; margin-top: 6px; }
+.points dd { margin: 0; color: var(--muted); }
+.exam-btn small { color: var(--muted); }

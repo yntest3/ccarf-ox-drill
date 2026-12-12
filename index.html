@@ -19,7 +19,7 @@
 
 <template id="tplHome">
   <section class="card">
-    <p class="lead">Claude認定資格の模擬試験（各資格 第1回〜第5回）の各選択肢を、「この選択肢は正解か？」の○×問題にしています。</p>
+    <p class="lead">Claude認定資格の模擬試験（各資格 第1回〜第5回）の各選択肢を、「この選択肢は正解か？」の○×問題にしています。用語集・要点集・学習テキストをもとにした○×問題もあります。</p>
   </section>
 
   <section class="card">
@@ -29,8 +29,13 @@
   </section>
 
   <section class="card">
-    <h2>回を選ぶ</h2>
+    <h2>模擬試験の回を選ぶ</h2>
     <div id="examList" class="exam-list"></div>
+  </section>
+
+  <section class="card">
+    <h2>用語・要点・教科書の○×</h2>
+    <div id="drillList" class="exam-list"></div>
   </section>
 
   <section class="card">
@@ -43,7 +48,7 @@
       </select>
     </label>
     <label class="row">
-      <span>分野</span>
+      <span>分野<small>（模擬試験・教科書）</small></span>
       <select id="optDomain">
         <option value="">すべての分野</option>
       </select>
